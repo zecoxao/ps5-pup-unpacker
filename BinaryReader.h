@@ -25,13 +25,13 @@ public:
 	}
 	
 	template <typename TS, typename T>
-	static void CopyStream(TS* input, T* output, long size)
+	static void CopyStream(TS* input, T* output, int64_t size)
 	{
-		int left = size;
+		int64_t left = size;
 		char data[1 << 16];
 		while (left > 0)
 		{
-			int block = (int)(std::min(left, 1 << 16));
+			int block = (int)(std::min(left, (int64_t)(1 << 16)));
 			input->read(data, block);
 			if(!input)
 			{
