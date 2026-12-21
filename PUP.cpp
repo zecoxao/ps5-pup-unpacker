@@ -105,7 +105,7 @@ void CPUP::ProcessHeaderEntries()
 	{
 		Entry entry;
 		entry.Flags = m_reader.Read<uint32_t>();
-		m_reader.seekg(4, std::ios_base::cur);
+		entry.Flags2 = m_reader.Read<uint32_t>();
 		entry.Offset = m_reader.Read<uint64_t>();
 		entry.CompressedSize = m_reader.Read<uint64_t>();
 		entry.UncompressedSize = m_reader.Read<uint64_t>();
@@ -275,9 +275,9 @@ void CPUP::ExtractSingleEntry(int index, Entry* entry, std::string outputfilepat
 		
 		Entry tableEntry = m_entries[tableIndex];
 		
-		int blockSize = 1u << (int)(((entry->Flags & 0xF000) >> 12) + 12);
-		int blockCount = (blockSize + entry->UncompressedSize - 1) / blockSize;
-		int tailSize = entry->UncompressedSize % blockSize;
+		int64_t blockSize = 1LL << (int)(((entry->Flags & 0xF000) >> 12) + 12);
+		int64_t blockCount = (blockSize + (int64_t)entry->UncompressedSize - 1) / blockSize;
+		int64_t tailSize = (int64_t)entry->UncompressedSize % blockSize;
 		if (tailSize == 0)
 		{
 			tailSize = blockSize;
@@ -311,34 +311,35 @@ void CPUP::ExtractSingleEntry(int index, Entry* entry, std::string outputfilepat
 		
 		m_reader.seekg(entry->Offset);
 		
-		int compressedRemainingSize = entry->CompressedSize;
-		int uncompressedRemainingSize = entry->UncompressedSize;
-		int lastIndex = blockCount - 1;
+		int64_t compressedRemainingSize = entry->CompressedSize;
+		int64_t uncompressedRemainingSize = entry->UncompressedSize;
+		int64_t lastIndex = blockCount - 1;
 		
-		for (int i = 0; i < blockCount; i++)
+		for (int64_t i = 0; i < blockCount; i++)
 		{
-			long compressedReadSize, uncompressedReadSize = 0;
+			int64_t compressedReadSize, uncompressedReadSize = 0;
 			bool blockIsCompressed = false;
-			
+
 			if (entry->IsCompressed() == true)
 			{
-				CPUP::BlockInfo blockInfo = blockInfos[i];
-				int unpaddedSize = (blockInfo.Size & ~0xFu) - (blockInfo.Size & 0xFu);
-				
+				CPUP::BlockInfo blockInfo = blockInfos[(int)i];
+				uint64_t mask = (entry->Flags2 & 1) ? 0x1ffULL : 0xfULL;
+				int64_t unpaddedSize = (blockInfo.Size & ~mask) - (blockInfo.Size & mask);
+
 				compressedReadSize = blockSize;
 				if (unpaddedSize != blockSize)
 				{
 					compressedReadSize = blockInfo.Size;
-					if (i != lastIndex || tailSize != blockInfo.Size)
+					if (i != lastIndex || tailSize != (int64_t)blockInfo.Size)
 					{
-						compressedReadSize &= ~0xFu;
+						compressedReadSize &= ~mask;
 						blockIsCompressed = true;
 					}
 				}
 				
 				if (blockInfo.Offset != 0)
 				{
-					int blockOffset = entry->Offset + blockInfo.Offset;
+					int64_t blockOffset = entry->Offset + blockInfo.Offset;
 					m_reader.seekg(blockOffset);
 					output.seekp(i * blockSize);
 				}
@@ -356,15 +357,16 @@ void CPUP::ExtractSingleEntry(int index, Entry* entry, std::string outputfilepat
 			{
 				{
 					std::stringstream temp;
-					CBinaryReader::CopyStream<std::ifstream, std::stringstream>(&m_reader, &temp, compressedReadSize - (blockInfos[i].Size & 0xF));
+					uint64_t bmask = (entry->Flags2 & 1) ? 0x1ffULL : 0xfULL;
+					CBinaryReader::CopyStream<std::ifstream, std::stringstream>(&m_reader, &temp, compressedReadSize - (blockInfos[(int)i].Size & bmask));
 					temp.seekg(0);
-					
+
 					uncompressedReadSize = uncompressedRemainingSize;
 					if (blockSize < uncompressedReadSize)
 					{
 						uncompressedReadSize = blockSize;
 					}
-					
+
 					zstr::istreambuf zbuf(temp.rdbuf(), 1 << 16, false);
 					std::istream zlib(&zbuf);
 					CBinaryReader::CopyStream(&zlib, &output, uncompressedReadSize);

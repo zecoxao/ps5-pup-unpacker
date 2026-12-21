@@ -49,7 +49,7 @@ public:
             _msg += "[" + oss.str() + "]: ";
             break;
         }
-        _msg += zstrm_p->msg;
+        if (zstrm_p->msg) _msg += zstrm_p->msg; else _msg += "(no message)";
     }
     Exception(const std::string msg) : _msg(msg) {}
     const char * what() const noexcept { return _msg.c_str(); }

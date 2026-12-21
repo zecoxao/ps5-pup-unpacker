@@ -6,9 +6,10 @@
 struct Entry
 {
 	uint32_t Flags;
-	uint32_t Offset;
-	uint32_t CompressedSize;
-	uint32_t UncompressedSize;
+	uint32_t Flags2;
+	uint64_t Offset;
+	uint64_t CompressedSize;
+	uint64_t UncompressedSize;
 	std::string NamePath;
 
 	uint32_t Id()
